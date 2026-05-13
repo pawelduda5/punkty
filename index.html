@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Nagrywarka GPS</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Arial,sans-serif;
+}
+
+body{
+    background:#0f172a;
+    color:white;
+    min-height:100vh;
+    padding:30px;
+}
+
+.container{
+    max-width:900px;
+    margin:auto;
+}
+
+h1{
+    text-align:center;
+    margin-bottom:30px;
+    font-size:40px;
+}
+
+.panel{
+    background:#1e293b;
+    padding:25px;
+    border-radius:20px;
+    margin-bottom:25px;
+}
+
+.buttons{
+    display:flex;
+    gap:15px;
+    flex-wrap:wrap;
+    margin-top:20px;
+}
+
+button{
+    padding:14px 22px;
+    border:none;
+    border-radius:12px;
+    cursor:pointer;
+    font-size:16px;
+    font-weight:bold;
+    transition:0.3s;
+}
+
+button:hover{
+    transform:scale(1.05);
+}
+
+.start{
+    background:#22c55e;
+    color:white;
+}
+
+.stop{
+    background:#ef4444;
+    color:white;
+}
+
+.clear{
+    background:#f59e0b;
+    color:white;
+}
+
+.export{
+    background:#3b82f6;
+    color:white;
+}
+
+.test{
+    background:#8b5cf6;
+    color:white;
+}
+
+.status{
+    margin-top:20px;
+    font-size:18px;
+    opacity:0.9;
+}
+
+.coords{
+    margin-top:15px;
+    line-height:1.8;
+    opacity:0.8;
+}
+
+.points{
+    margin-top:20px;
+    max-height:300px;
+    overflow:auto;
+    background:#0f172a;
+    padding:15px;
+    border-radius:15px;
+    font-size:13px;
+}
+
+.point{
+    padding:8px;
+    border-bottom:1px solid rgba(255,255,255,0.1);
+}
+
+.result{
+    margin-top:20px;
+    text-align:center;
+}
+
+.result img{
+    width:220px;
+    border-radius:20px;
+    margin-top:20px;
+}
+
+.message{
+    margin-top:20px;
+    font-size:28px;
+}
+
+textarea{
+    width:100%;
+    height:220px;
+    background:#0f172a;
+    color:#22c55e;
+    border:none;
+    padding:15px;
+    border-radius:15px;
+    margin-top:20px;
+    resize:none;
+    font-size:13px;
+}
+
+.info{
+    margin-top:15px;
+    opacity:0.7;
+    line-height:1.7;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>GPS Nagrywarka Stref</h1>
+
+    <div class="panel">
+
+        <h2>Status GPS</h2>
+
+        <div id="status" class="status">
+            Oczekiwanie...
+        </div>
+
+        <div id="coords" class="coords"></div>
+
+        <div class="buttons">
+
+            <button class="start" onclick="startRecording()">
+                START NAGRYWANIA
+            </button>
+
+            <button class="stop" onclick="stopRecording()">
+                STOP
+            </button>
+
+            <button class="clear" onclick="clearPoints()">
+                WYCZYŚĆ
+            </button>
+
+            <button class="export" onclick="exportJSON()">
+                EXPORT JSON
+            </button>
+
+            <button class="test" onclick="testZone()">
+                TEST STREFY
+            </button>
+
+        </div>
+
+        <div class="info">
+            • przejdź się po obszarze<br>
+            • aplikacja zapisze punkty GPS<br>
+            • później możesz wykrywać strefę po odległości
+        </div>
+
+    </div>
+
+    <div class="panel">
+
+        <h2>Zapisane punkty</h2>
+
+        <div id="points" class="points"></div>
+
+    </div>
+
+    <div class="panel">
+
+        <h2>JSON</h2>
+
+        <textarea id="jsonOutput"></textarea>
+
+    </div>
+
+    <div class="panel">
+
+        <h2>Test wykrywania</h2>
+
+        <div id="result" class="result"></div>
+
+    </div>
+
+</div>
+
+<script>
+
+// ======================================
+// ZMIENNE
+// ======================================
+
+let points = [];
+
+let watchId = null;
+
+let recording = false;
+
+let lastSavedPosition = null;
+
+
+// ======================================
+// START GPS
+// ======================================
+
+window.onload = () => {
+
+    if(!navigator.geolocation){
+
+        alert("GPS nie jest wspierany");
+
+        return;
+    }
+
+    watchId = navigator.geolocation.watchPosition(
+
+        success,
+
+        error,
+
+        {
+            enableHighAccuracy:true,
+            maximumAge:0,
+            timeout:5000
+        }
+
+    );
+
+};
+
+
+// ======================================
+// START NAGRYWANIA
+// ======================================
+
+function startRecording(){
+
+    recording = true;
+
+    document.getElementById("status").innerHTML =
+        "Nagrywanie aktywne";
+
+}
+
+
+// ======================================
+// STOP
+// ======================================
+
+function stopRecording(){
+
+    recording = false;
+
+    document.getElementById("status").innerHTML =
+        "Nagrywanie zatrzymane";
+
+}
+
+
+// ======================================
+// WYCZYŚĆ
+// ======================================
+
+function clearPoints(){
+
+    points = [];
+
+    renderPoints();
+
+    updateJSON();
+
+    document.getElementById("result").innerHTML = "";
+
+}
+
+
+// ======================================
+// GPS SUCCESS
+// ======================================
+
+function success(position){
+
+    const lat = position.coords.latitude;
+    const lon = position.coords.longitude;
+    const acc = position.coords.accuracy;
+
+    document.getElementById("coords").innerHTML = `
+
+        LAT: ${lat}<br>
+        LON: ${lon}<br>
+        Accuracy: ${Math.round(acc)} m
+
+    `;
+
+    // odrzucanie słabych pomiarów
+
+    if(acc > 30){
+
+        document.getElementById("status").innerHTML =
+            "Słaby sygnał GPS";
+
+        return;
+    }
+
+    // ======================================
+    // ZAPIS PUNKTÓW
+    // ======================================
+
+    if(recording){
+
+        let savePoint = true;
+
+        // sprawdzamy odległość od poprzedniego punktu
+
+        if(lastSavedPosition){
+
+            const distance = getDistance(
+
+                lat,
+                lon,
+
+                lastSavedPosition.lat,
+                lastSavedPosition.lon
+
+            );
+
+            // zapis tylko co 3m
+
+            if(distance < 3){
+
+                savePoint = false;
+
+            }
+
+        }
+
+        if(savePoint){
+
+            const point = {
+
+                lat: lat,
+                lon: lon
+
+            };
+
+            points.push(point);
+
+            lastSavedPosition = point;
+
+            renderPoints();
+
+            updateJSON();
+
+        }
+
+    }
+
+}
+
+
+// ======================================
+// RENDER PUNKTÓW
+// ======================================
+
+function renderPoints(){
+
+    const container =
+        document.getElementById("points");
+
+    container.innerHTML = "";
+
+    points.forEach((point,index)=>{
+
+        container.innerHTML += `
+
+            <div class="point">
+
+                #${index+1}<br>
+
+                LAT: ${point.lat}<br>
+                LON: ${point.lon}
+
+            </div>
+
+        `;
+
+    });
+
+}
+
+
+// ======================================
+// EXPORT JSON
+// ======================================
+
+function exportJSON(){
+
+    const data = JSON.stringify(points,null,2);
+
+    document.getElementById("jsonOutput").value =
+        data;
+
+}
+
+
+// ======================================
+// TEST STREFY
+// ======================================
+
+function testZone(){
+
+    if(points.length === 0){
+
+        alert("Brak zapisanych punktów");
+
+        return;
+    }
+
+    navigator.geolocation.getCurrentPosition(pos=>{
+
+        const userLat = pos.coords.latitude;
+        const userLon = pos.coords.longitude;
+
+        let found = false;
+
+        for(let point of points){
+
+            const distance = getDistance(
+
+                userLat,
+                userLon,
+
+                point.lat,
+                point.lon
+
+            );
+
+            // promień 15 metrów
+
+            if(distance <= 15){
+
+                found = true;
+
+                break;
+
+            }
+
+        }
+
+        if(found){
+
+            document.getElementById("result").innerHTML = `
+
+                <img src="pawel.jpg">
+
+                <div class="message">
+                    Jesteś w strefie
+                </div>
+
+            `;
+
+        }
+
+        else{
+
+            document.getElementById("result").innerHTML = `
+
+                <div class="message">
+                    Poza strefą
+                </div>
+
+            `;
+
+        }
+
+    });
+
+}
+
+
+// ======================================
+// ODLEGŁOŚĆ W METRACH
+// ======================================
+
+function getDistance(lat1, lon1, lat2, lon2){
+
+    const R = 6371000;
+
+    const dLat = (lat2-lat1) * Math.PI/180;
+    const dLon = (lon2-lon1) * Math.PI/180;
+
+    const a =
+
+        Math.sin(dLat/2) *
+        Math.sin(dLat/2)
+
+        +
+
+        Math.cos(lat1*Math.PI/180) *
+        Math.cos(lat2*Math.PI/180)
+
+        *
+
+        Math.sin(dLon/2) *
+        Math.sin(dLon/2);
+
+    const c = 2 * Math.atan2(
+
+        Math.sqrt(a),
+        Math.sqrt(1-a)
+
+    );
+
+    return R * c;
+
+}
+
+
+// ======================================
+// ERROR
+// ======================================
+
+function error(err){
+
+    console.log(err);
+
+    document.getElementById("status").innerHTML =
+        "Błąd GPS";
+
+}
+
+</script>
+
+</body>
+</html>
